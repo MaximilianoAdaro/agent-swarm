@@ -441,6 +441,18 @@ jobs:
           name: timings-snapshot
           path: .bun-test-timings
 
+      # agent-swarm-ops#884: on a live worker the suite overwrote /workspace/*.md
+      # and /tmp/identity-baselines.json through the children it spawned. The
+      # runner has neither path, so a write there failed unseen. Make /workspace
+      # writable and empty (no profile files, so no test reads a different
+      # profile than before) and check after the run that nothing was written.
+      - name: Prepare the profile canary
+        run: |
+          sudo mkdir -p /workspace
+          sudo chown "$(id -u):$(id -g)" /workspace
+          test -z "$(ls -A /workspace)"
+          test ! -e /tmp/identity-baselines.json
+
       - name: Run tests
         id: tests
         # apps/evals/ excluded from the root run via bunfig.toml pathIgnorePatterns
@@ -467,6 +479,17 @@ jobs:
           echo "duration_ms=$(( $(date +%s%3N) - start ))" >> "$GITHUB_OUTPUT"
           echo "status=$([ $code -eq 0 ] && echo success || echo failure)" >> "$GITHUB_OUTPUT"
           exit $code
+
+      - name: Check the profile canary
+        if: ${{ !cancelled() }}
+        run: |
+          written=$( (cd /workspace && find . -mindepth 1 | sort); ls -d /tmp/identity-baselines.json* 2>/dev/null || true)
+          if [ -n "$written" ]; then
+            echo "::error::A test wrote the worker profile paths (agent-swarm-ops#884):"
+            echo "$written"
+            exit 1
+          fi
+          echo "/workspace empty and /tmp/identity-baselines.json absent after the run"
 
       - name: Upload this shard's test timings
         if: always()
