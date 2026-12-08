@@ -6,6 +6,8 @@ import type { ProviderSessionConfig } from "../../providers/types";
 
 const scenario = process.argv[2];
 const directory = process.argv[3]!;
+// Logs and result.json; the workspace by default. A guarded workspace (#884) needs another.
+const outputDirectory = process.argv[4] ?? directory;
 const concurrent = scenario === "concurrent";
 const toolsPath = join(directory, "TOOLS.md");
 const baselinesPath = join(directory, "identity-baselines.json");
@@ -73,7 +75,7 @@ mock.module("../../providers/index", () => ({
           workspaceClaudeMdAtFirstSpawn = readFileSync(join(directory, "CLAUDE.md"), "utf8");
         } else {
           writeFileSync(
-            join(directory, "result.json"),
+            join(outputDirectory, "result.json"),
             JSON.stringify({
               captures,
               profileReads,
@@ -160,7 +162,7 @@ const { runAgent } = await import("../../commands/runner");
 await runAgent(
   { role: "worker", defaultPrompt: "Fixture", metadataType: "worker_metadata" },
   {
-    logsDir: join(directory, "logs"),
+    logsDir: join(outputDirectory, "logs"),
     systemPrompt: "Additional fixture instructions",
   },
 );

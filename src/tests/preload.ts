@@ -16,9 +16,16 @@ import { join } from "node:path";
 import { resolveEncryptionKey } from "../be/crypto";
 import { DB_RETENTION_ENV_KEYS } from "../be/db-retention-keys";
 import { clearVolatileSecretsForTesting } from "../utils/secret-scrubber";
+import { propagateWriteGuardToChildren } from "./fixtures/child-write-guard";
 import { startHangWatchdog } from "./hang-watchdog";
 
 startHangWatchdog();
+
+// Every process the suite spawns loads the profile write guard, including those
+// given an explicit env (the e2e suites that launch the real CLI). On a live
+// worker a child writing /workspace/*.md or /tmp/identity-baselines.json
+// overwrote that worker's profile (agent-swarm-ops#884).
+propagateWriteGuardToChildren();
 
 // Worker deployments configure Slack rendering, links, organization, and provider defaults.
 // Start tests from the same unset defaults as CI; suites can still opt in by
@@ -73,9 +80,10 @@ function turnRetentionOffForSpawnedServers(): void {
   for (const envKey of DB_RETENTION_ENV_KEYS) {
     process.env[envKey] = "0";
   }
-  // The same seed stores WORKTREE_REAPER_MODE=on; keep the pre-seed dry-run
-  // so a worker the suite spawns never removes a worktree.
-  process.env.WORKTREE_REAPER_MODE = "dry-run";
+  // The same seed stores WORKTREE_REAPER_MODE=on. Off, not dry-run: a dry-run
+  // sweep still writes its ledger under /workspace/personal, the live worker's
+  // own (agent-swarm-ops#884). A worker the suite spawns never sweeps.
+  process.env.WORKTREE_REAPER_MODE = "off";
 }
 turnRetentionOffForSpawnedServers();
 
